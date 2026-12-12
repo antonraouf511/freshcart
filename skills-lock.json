@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "tailwind": {
+      "source": "oakoss/agent-skills",
+      "commit": "85e3a3919d9e0ec7f7302a5143ec4b3e66f5f6ad",
+      "sourceType": "github",
+      "skillPath": "skills/tailwind/SKILL.md",
+      "computedHash": "29830c16ca2fc8a01c50f00b6a46ed8e8b524dd9389193a7f3798c3d847a0585"
+    }
+  }
+}
