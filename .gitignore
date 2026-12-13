@@ -40,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# agent tooling and local assets (not part of the app)
+/.agents/
+/.opencode/
+/skills-lock.json
+/AGENTS.md

@@ -1,53 +1,52 @@
-"use client";
-
-import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import Link from "next/link";
 
 import CatalogHero from "../_components/CatalogHero/CatalogHero";
-import ProductCard from "../_components/ProductCard/ProductCard";
 import Features2 from "../_components/Features2/Features2";
-import { useApiQuery, useProductActions } from "@/lib/api/hooks";
+import ProductsGrid from "../_components/ProductsGrid/ProductsGrid";
 import { api } from "@/lib/api/services";
 import type { ApiPaginatedResponse, ApiProduct } from "@/lib/api/types";
-import { buildProductUrl } from "@/lib/product-url";
 
-function ProductsList() {
-  const searchParams = useSearchParams();
-  const category = searchParams.get("category") ?? "";
+const PAGE_SIZE = 24;
 
-  const { data, error, isLoading, refetch } = useApiQuery<
-    ApiPaginatedResponse<ApiProduct>
-  >(
-    ["products", "list"],
-    () => api.products.getAll(),
-  );
-  const {
-    isWishlisted,
-    isCartPending,
-    isWishlistPending,
-    addToCart,
-    toggleWishlist,
-  } = useProductActions();
+function productsHref(page: number, category: string) {
+  const params = new URLSearchParams();
+  if (category) params.set("category", category);
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query ? `/products?${query}` : "/products";
+}
 
-  const products = data?.data ?? [];
-  const visibleProducts = category
-    ? products.filter((product) => product.category?._id === category)
-    : products;
+const pagerLinkClassName =
+  "rounded-[8px] border border-[#e5e7eb] px-4 py-2 text-[14px] font-semibold text-[#364153] transition-colors duration-200 hover:bg-[#f9fafb]";
+const pagerDisabledClassName =
+  "cursor-not-allowed rounded-[8px] border border-[#e5e7eb] px-4 py-2 text-[14px] font-semibold text-[#99a1af]";
 
-  const cards = visibleProducts.map((product) => ({
-    productId: product._id,
-    stock: product.quantity,
-    id: product.slug ?? product._id,
-    image: product.imageCover,
-    category: product.category?.name ?? "",
-    title: product.title,
-    rating: product.ratingsAverage,
-    reviews: product.ratingsQuantity,
-    price: product.priceAfterDiscount ?? product.price,
-    oldPrice:
-      product.priceAfterDiscount !== undefined ? product.price : undefined,
-    href: buildProductUrl(product.slug ?? product._id, product._id),
-  }));
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const query = await searchParams;
+  const category = typeof query.category === "string" ? query.category : "";
+  const requestedPage = Number(typeof query.page === "string" ? query.page : 1);
+  const page =
+    Number.isInteger(requestedPage) && requestedPage >= 1 ? requestedPage : 1;
+
+  let response: ApiPaginatedResponse<ApiProduct> | null = null;
+  let errorMessage = "";
+  try {
+    response = await api.products.getAll({
+      page,
+      limit: PAGE_SIZE,
+      categoryIn: category || undefined,
+    });
+  } catch {
+    errorMessage = "Unable to load products. Please try again.";
+  }
+
+  const products = response?.data ?? [];
+  const currentPage = response?.metadata?.currentPage ?? page;
+  const totalPages = Math.max(1, response?.metadata?.numberOfPages ?? 1);
 
   return (
     <>
@@ -64,69 +63,84 @@ function ProductsList() {
         <div className="mx-auto w-full max-w-[1536px] px-4">
           <div className="mb-6">
             <p className="text-[14px] font-medium leading-[20px] text-[#6a7282]">
-              Showing {visibleProducts.length} products
+              Showing {products.length} products
+              {totalPages > 1 && ` · Page ${currentPage} of ${totalPages}`}
             </p>
           </div>
 
-          {isLoading ? (
-            <p className="py-16 text-center text-[16px] font-medium text-[#6a7282]">
-              Loading products...
-            </p>
-          ) : error ? (
+          {errorMessage ? (
             <div className="flex flex-col items-center gap-3 py-16">
               <p className="text-[16px] font-medium text-[#dc2626]">
-                {error.message}
+                {errorMessage}
               </p>
-              <button
-                type="button"
-                onClick={() => void refetch()}
-                className="cursor-pointer rounded-[8px] bg-[#16a34a] px-6 py-2 text-[14px] font-semibold text-white transition-colors duration-200 hover:bg-[#15803d]"
+              <Link
+                href={productsHref(page, category)}
+                className="rounded-[8px] bg-[#16a34a] px-6 py-2 text-[14px] font-semibold text-white transition-colors duration-200 hover:bg-[#15803d]"
               >
                 Retry
-              </button>
+              </Link>
             </div>
-          ) : cards.length === 0 ? (
-            <p className="py-16 text-center text-[16px] font-medium text-[#6a7282]">
-              No products found.
-            </p>
+          ) : products.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 py-16">
+              <p className="text-[16px] font-medium text-[#6a7282]">
+                No products found.
+              </p>
+              {page > 1 && (
+                <Link
+                  href={productsHref(1, category)}
+                  className={pagerLinkClassName}
+                >
+                  Back to first page
+                </Link>
+              )}
+            </div>
           ) : (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-5">
-              {cards.map((product) => (
-                <ProductCard
-                  key={product.productId}
-                  image={product.image}
-                  category={product.category}
-                  title={product.title}
-                  rating={product.rating}
-                  reviews={product.reviews}
-                  price={product.price}
-                  oldPrice={product.oldPrice}
-                  href={product.href}
-                  wishlisted={isWishlisted(product.productId)}
-                  cartPending={isCartPending(product.productId)}
-                  wishlistPending={isWishlistPending(product.productId)}
-                  onAddToCart={() =>
-                    void addToCart(product.productId, product.title, 1, product.stock)
-                  }
-                  onToggleWishlist={() =>
-                    void toggleWishlist(product.productId, product.title)
-                  }
-                />
-              ))}
-            </div>
+            <ProductsGrid products={products} />
+          )}
+
+          {!errorMessage && products.length > 0 && totalPages > 1 && (
+            <nav
+              aria-label="Pagination"
+              className="mt-10 flex items-center justify-center gap-4"
+            >
+              {currentPage > 1 ? (
+                <Link
+                  href={productsHref(currentPage - 1, category)}
+                  rel="prev"
+                  className={pagerLinkClassName}
+                >
+                  Previous
+                </Link>
+              ) : (
+                <span aria-disabled="true" className={pagerDisabledClassName}>
+                  Previous
+                </span>
+              )}
+              <span
+                aria-current="page"
+                className="text-[14px] font-medium text-[#364153]"
+              >
+                Page {currentPage} of {totalPages}
+              </span>
+              {currentPage < totalPages ? (
+                <Link
+                  href={productsHref(currentPage + 1, category)}
+                  rel="next"
+                  className={pagerLinkClassName}
+                >
+                  Next
+                </Link>
+              ) : (
+                <span aria-disabled="true" className={pagerDisabledClassName}>
+                  Next
+                </span>
+              )}
+            </nav>
           )}
         </div>
       </section>
 
       <Features2 />
     </>
-  );
-}
-
-export default function ProductsPage() {
-  return (
-    <Suspense fallback={null}>
-      <ProductsList />
-    </Suspense>
   );
 }
